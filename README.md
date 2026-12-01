@@ -6,7 +6,8 @@ y todo queda registrado.
 
 **Abrir la app:** <https://shunlin69.github.io/aplicacion-limpieza-hogar/>
 
-- Reparte 3 turnos por semana (lunes, miércoles y viernes) entre quienes hacen turnos.
+- Reparte 3 turnos por semana entre quienes hacen turnos: **lunes y martes**, **miércoles y jueves**
+  y **viernes**. Cada turno de dos días es la lista de un día, con dos días para hacerla.
 - Avisa al celular el domingo, el día del turno y si quedó pendiente.
 - Marcar cada parte con un toque, puntos, ranking, premios e intercambios aprobados.
 
@@ -79,6 +80,7 @@ Historial. Si el admin la dejó **obligatoria**, el botón ¡Listo! espera a que
 
 Solo se pueden cambiar turnos pendientes de la semana actual y de la siguiente
 (la siguiente se reparte el domingo a las 18:00).
+Un turno de dos días se puede pedir cambiar hasta su primer día (ej: hasta el lunes en el de lunes y martes).
 
 ---
 
@@ -86,7 +88,7 @@ Solo se pueden cambiar turnos pendientes de la semana actual y de la siguiente
 
 ### Rotación justa
 
-- Los turnos de la semana se ordenan por fecha (lunes, miércoles, viernes) y se asignan con
+- Los turnos de la semana se ordenan por el día en que empiezan (lunes, miércoles, viernes) y se asignan con
   la fórmula: en la semana *k*, la persona en la posición *i* del orden recibe el turno
   *(i + k) mod P*, donde *P* = máx(personas, turnos).
 - Con 4 personas y 3 turnos: **cada uno hace cada turno una vez y descansa una semana cada 4**.
@@ -100,12 +102,22 @@ Un admin marca a la persona en **Ajustes → Rotación → Semana no disponible*
 quien descansa esa semana y queda una **deuda**: quien faltó devuelve el turno en su próxima
 semana de descanso, automáticamente. Lo mismo pasa con los cambios "Que me cubra".
 
+### Turnos de dos días seguidos
+
+Para que nadie quede tan atareado, un turno puede durar varios días seguidos: la **misma persona**
+tiene esos días para hacer **la misma lista**, y gana **los mismos puntos** que si lo hiciera en uno.
+Puede ir marcando de a poco; lo marcado queda guardado.
+
+Un admin lo cambia en **Tareas → Editar turno → Días seguidos para hacerlo** (1, 2 o 3 días).
+Ahí los días que se marcan son los días en que el turno **empieza**. Los turnos ya repartidos
+guardan los días que tenían al repartirse.
+
 ### Puntos
 
 | Turno | Espacios | Puntos |
 | --- | --- | --- |
-| Lunes | Baño + Living | 14 |
-| Miércoles | Living + Comedor + Cocina | 19 |
+| Lunes y martes | Baño + Living | 14 |
+| Miércoles y jueves | Living + Comedor + Cocina | 19 |
 | Viernes | Baño + Living | 14 |
 
 Puntos de un espacio = dificultad (1 a 3) × minutos ÷ 10. Los admins pueden cambiar
@@ -113,12 +125,14 @@ dificultad y minutos en **Tareas**; los turnos ya repartidos guardan su valor or
 
 | Qué pasó | Puntos |
 | --- | --- |
-| Hecho el mismo día | Completos |
+| Hecho dentro de sus días (ej: lunes o martes) | Completos |
 | Hecho después, antes del siguiente turno de la casa | La mitad (redondeada hacia arriba) |
 | Llega el siguiente turno de la casa y sigue pendiente | **Se resta** la mitad |
 
-Ejemplo: el turno del lunes se puede terminar tarde hasta el martes. El miércoles queda "No hecho".
-Un viernes atrasado se puede terminar hasta el domingo.
+Ejemplo: el turno de lunes y martes vale completo hasta el martes a medianoche. Como el miércoles
+empieza el siguiente turno, ese día queda "No hecho" (ya no hay día de atraso, porque el martes
+pasó a ser día del turno). Lo mismo con miércoles y jueves: el viernes queda "No hecho".
+Un viernes atrasado se puede terminar hasta el domingo, a la mitad.
 
 - **Cumplimiento %**: a tiempo = 100 %, tarde = 50 %, no hecho = 0 %.
 - **Racha 🔥**: turnos seguidos hechos a tiempo.
@@ -131,9 +145,10 @@ Un viernes atrasado se puede terminar hasta el domingo.
 
 | Cuándo | Qué |
 | --- | --- |
-| Domingo 20:00 | Tu semana ("te toca lunes (Baño y Living)" o "descansas"). Los admins reciben el reparto completo. |
-| Día del turno, a tu hora | "Hoy te toca limpiar" |
-| Día del turno, 21:00 | Si sigue pendiente |
+| Domingo 20:00 | Tu semana ("te toca lunes y martes (Baño y Living)" o "descansas"). Los admins reciben el reparto completo. |
+| Primer día del turno, a tu hora | "Hoy empieza tu turno, tienes hasta el martes" (o "Hoy te toca limpiar" si es de un día) |
+| Último día del turno, a tu hora | "Último día de tu turno" (solo en turnos de varios días) |
+| Último día del turno, 21:00 | Si sigue pendiente |
 | Días de atraso, a tu hora | Mientras aún puedas ganar la mitad |
 | Al instante | Solicitudes de cambio, aceptaciones y aprobaciones |
 
@@ -185,7 +200,7 @@ Los admins (en esta casa, los padres) **no hacen turnos** salvo que se marquen c
 ```bash
 npm install
 npm run dev        # http://localhost:5173 (usa el proyecto Supabase real)
-npm test           # 74 pruebas automáticas (Vitest)
+npm test           # 100 pruebas automáticas (Vitest)
 npm run build      # revisa tipos y compila a dist/
 npx oxlint src     # revisión de estilo
 ```
@@ -219,7 +234,7 @@ VITE_SUPABASE_KEY=sb_publishable_...
 
 `src/core/*.test.ts` cubre: rotación (incluye semanas no disponibles, deudas, más turnos que
 personas), fechas con cambio de horario de Chile, frecuencias, peso y puntos de los turnos,
-plazos de atraso y puntos por estado, ranking, empates y premios.
+plazos de atraso y puntos por estado, turnos de varios días seguidos, ranking, empates y premios.
 
 Las reglas del servidor (completar turnos, intercambios, permisos) se probaron con SQL
 cambiando de usuario dentro de la base de datos.

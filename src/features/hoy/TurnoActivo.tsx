@@ -1,8 +1,9 @@
 // Turno de hoy (o atrasado) de quien usa la app: lista de "limpio" para ir
 // marcando con un toque y botón para terminar, con sonido y confeti.
 import { useEffect, useMemo, useState } from 'react'
+import { blockLength, describeDays } from '../../core/bloques'
 import { halfPoints, pointsForStatus, shiftPhase } from '../../core/completion'
-import { isoWeekday, localDateOf, WEEKDAY_NAMES, type LocalDate } from '../../core/dates'
+import { daysBetween, isoWeekday, localDateOf, WEEKDAY_NAMES, type LocalDate } from '../../core/dates'
 import { inPeriod, monthPeriod, rewardsCrossed, type Reward } from '../../core/ranking'
 import type { WeekShift } from '../../hooks/useWeek'
 import { playPoints, playTick } from '../../lib/celebrate'
@@ -61,7 +62,11 @@ export function TurnoActivo({ shift, checked, today, cutoff, photos, onChanged, 
   const done = items.filter((i) => isOn(i.id)).length
   const total = items.length
   const allDone = done === total
-  const phase = shiftPhase(today, shift.date, cutoff)
+  const phase = shiftPhase(today, shift.date, cutoff, shift.endDate)
+  // Turno de varios días seguidos: qué día va (1 de 2...) y cuántos le quedan
+  const days = blockLength(shift.date, shift.endDate)
+  const dayNumber = daysBetween(shift.date, today) + 1
+  const lastDay = today === shift.endDate
   const worth = phase === 'late' ? halfPoints(shift.points) : shift.points
   const closed = shift.status !== 'pending'
   const needPhoto = !!household?.require_photo && photos.length === 0
@@ -122,7 +127,7 @@ export function TurnoActivo({ shift, checked, today, cutoff, photos, onChanged, 
     <div className="scene-banner">
       <Escena tipo={escena} />
       <span className="scene-chip">
-        {WEEKDAY_NAMES[isoWeekday(shift.date)]} · {espacios(shift)}
+        {describeDays(shift.date, shift.endDate)} · {espacios(shift)}
       </span>
     </div>
   )
@@ -184,13 +189,30 @@ export function TurnoActivo({ shift, checked, today, cutoff, photos, onChanged, 
       {celebracion}
       {banner}
       <div className="row-between">
-        <h2 style={{ margin: 0 }}>{phase === 'late' ? '⏰ Turno atrasado' : '🧽 ¡Hoy te toca!'}</h2>
+        <h2 style={{ margin: 0 }}>
+          {phase === 'late' ? '⏰ Turno atrasado' : days > 1 && lastDay ? '🧽 ¡Último día!' : days > 1 ? '🧽 ¡Te toca!' : '🧽 ¡Hoy te toca!'}
+        </h2>
         <span className="points-pill">{worth} pts</span>
       </div>
 
+      {phase === 'today' && days > 1 && (
+        <div className="alert alert-info small">
+          {lastDay ? (
+            <>
+              Día {dayNumber} de {days}. Termínalo hoy antes de medianoche para ganar los {shift.points} pts completos.
+            </>
+          ) : (
+            <>
+              Día {dayNumber} de {days}: tienes hasta el <b>{WEEKDAY_NAMES[isoWeekday(shift.endDate)].toLowerCase()}</b> para hacerlo y
+              ganas los {shift.points} pts completos. Puedes ir marcando de a poco: lo marcado se guarda.
+            </>
+          )}
+        </div>
+      )}
+
       {phase === 'late' && (
         <div className="alert late-note small">
-          Era del {WEEKDAY_NAMES[isoWeekday(shift.date)].toLowerCase()}. Termínalo antes del {WEEKDAY_NAMES[isoWeekday(cutoff)].toLowerCase()} y ganas
+          Era del {describeDays(shift.date, shift.endDate).toLowerCase()}. Termínalo antes del {WEEKDAY_NAMES[isoWeekday(cutoff)].toLowerCase()} y ganas
           la mitad ({halfPoints(shift.points)} pts). Si no, se restan {halfPoints(shift.points)}.
         </div>
       )}

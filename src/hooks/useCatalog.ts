@@ -28,6 +28,7 @@ export interface ShiftTemplate {
   weekdays: IsoWeekday[]
   interval_days: number | null
   anchor_date: LocalDate | null
+  duration_days: number // días seguidos para hacerlo (1 = un solo día)
   sort_order: number
   spaceIds: string[]
 }
@@ -48,7 +49,7 @@ export function useCatalog(householdId: string | undefined) {
     const [s, i, t, ts] = await Promise.all([
       supabase.from('spaces').select('id, household_id, name, icon, difficulty, minutes, sort_order').eq('household_id', householdId).eq('active', true).order('sort_order'),
       supabase.from('space_checklist_items').select('id, space_id, label, sort_order').eq('household_id', householdId).eq('active', true).order('sort_order'),
-      supabase.from('shift_templates').select('id, name, recurrence, weekdays, interval_days, anchor_date, sort_order').eq('household_id', householdId).eq('active', true).order('sort_order'),
+      supabase.from('shift_templates').select('id, name, recurrence, weekdays, interval_days, anchor_date, duration_days, sort_order').eq('household_id', householdId).eq('active', true).order('sort_order'),
       supabase.from('shift_template_spaces').select('shift_template_id, space_id').eq('household_id', householdId),
     ])
     setSpaces((s.data as Space[]) ?? [])
@@ -57,6 +58,7 @@ export function useCatalog(householdId: string | undefined) {
     setTemplates(
       ((t.data ?? []) as Omit<ShiftTemplate, 'spaceIds'>[]).map((tpl) => ({
         ...tpl,
+        duration_days: tpl.duration_days ?? 1,
         spaceIds: links.filter((l) => l.shift_template_id === tpl.id).map((l) => l.space_id),
       })),
     )

@@ -256,6 +256,7 @@ p { margin: 0; }
 }
 .chip-toggle { cursor: pointer; opacity: 0.55; }
 .chip-toggle.on { opacity: 1; border-color: var(--primary); background: var(--primary-soft); }
+.chip-toggle:disabled { opacity: 0.25; cursor: not-allowed; }
 .edit-zone { border-top: 1px dashed var(--border); padding-top: 12px; }
 .day-toggles { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
 .day-toggle {

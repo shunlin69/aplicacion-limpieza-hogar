@@ -1,5 +1,6 @@
 // Tarjeta de un turno: quién, qué espacios, puntos y por qué le tocó
 import type { ReactNode } from 'react'
+import { describeDays } from '../core/bloques'
 import { pointsForStatus } from '../core/completion'
 import type { WeekShift } from '../hooks/useWeek'
 import type { Member } from '../lib/supabase'
@@ -28,9 +29,10 @@ interface Props {
   checked?: string[] // ítems ya marcados (progreso en vivo)
   late?: boolean // pendiente y ya pasó su día
   footer?: ReactNode // acciones extra (ej: pedir cambio)
+  showDays?: boolean // mostrar los días si el turno dura varios (ej: "Lunes y martes")
 }
 
-export function ShiftCard({ shift, members, meId, compact, checked = [], late, footer }: Props) {
+export function ShiftCard({ shift, members, meId, compact, checked = [], late, footer, showDays }: Props) {
   const who = members.find((m) => m.id === shift.memberId)
   const orig = members.find((m) => m.id === shift.originalMemberId)
   const reason = REASON_TEXT[shift.reason]?.(orig?.profile.display_name ?? 'otro')
@@ -44,6 +46,7 @@ export function ShiftCard({ shift, members, meId, compact, checked = [], late, f
   const total = shift.spaces.reduce((n, sp) => n + (sp.items?.length ?? 0), 0)
   const progress = shift.status === 'pending' && checked.length > 0 && total > 0 ? checked.length / total : null
   const mine = !!meId && shift.memberId === meId
+  const days = showDays && shift.endDate > shift.date ? describeDays(shift.date, shift.endDate) : null
   return (
     <div className={`shift${mine ? ' shift-mine' : ''}`}>
       <div className="shift-scene" aria-hidden>
@@ -78,8 +81,9 @@ export function ShiftCard({ shift, members, meId, compact, checked = [], late, f
           </div>
         </div>
       )}
-      {(reason || status) && (
+      {(reason || status || days) && (
         <div className="row" style={{ flexWrap: 'wrap', gap: 6 }}>
+          {days && <span className="badge badge-info">📆 {days}</span>}
           {reason && <span className="badge badge-info">{reason}</span>}
           {status && <span className={`badge ${status.cls}`}>{status.text}</span>}
         </div>
