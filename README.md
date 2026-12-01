@@ -181,6 +181,10 @@ Los admins (en esta casa, los padres) **no hacen turnos** salvo que se marquen c
   sola sin tocar turnos ya hechos, pasados o intercambiados.
 - **Premios**: Ranking → Mes → Agregar premio.
 - **Espacios y lista de "limpio"**: pestaña Tareas.
+- **Avisos a toda la familia**: Ajustes → Avisos al hogar → Escribir un aviso. Llega como
+  notificación y aparece arriba en Hoy hasta que cada uno toca **¡Entendido!**. En la misma
+  tarjeta se ve quién lo leyó (✅), quién solo lo abrió (👀) y quién aún no (⏳). Cuando todos
+  lo leyeron, a quien lo escribió le llega un aviso.
 - **Foto obligatoria u opcional**: Ajustes → tarjeta del hogar → Foto de respaldo. Un admin
   también puede quitar cualquier foto desde el visor.
 - **Rol y participación de cada uno**: Ajustes → Integrantes → Editar. El hogar nunca puede
@@ -200,7 +204,7 @@ Los admins (en esta casa, los padres) **no hacen turnos** salvo que se marquen c
 ```bash
 npm install
 npm run dev        # http://localhost:5173 (usa el proyecto Supabase real)
-npm test           # 100 pruebas automáticas (Vitest)
+npm test           # 108 pruebas automáticas (Vitest)
 npm run build      # revisa tipos y compila a dist/
 npx oxlint src     # revisión de estilo
 ```

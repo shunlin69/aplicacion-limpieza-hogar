@@ -12,6 +12,9 @@ import { BotonCambio } from '../cambios/BotonCambio'
 import { SolicitudesCard } from '../cambios/SolicitudesCard'
 import { useShiftPhotos } from '../../lib/fotos'
 import { BotonFotos } from '../fotos/FotosTurno'
+import { pendingFor } from '../../core/avisos'
+import { useAvisos } from '../../hooks/useAvisos'
+import { AvisoPendiente } from '../avisos/AvisoPendiente'
 
 const saludo = (h: number) => (h < 12 ? 'Buenos días' : h < 20 ? 'Buenas tardes' : 'Buenas noches')
 const fmtLong = (d: string) => new Intl.DateTimeFormat('es-CL', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' }).format(new Date(`${d}T12:00:00Z`))
@@ -38,6 +41,8 @@ export function HoyPage() {
   const myNext = all.find((s) => s.memberId === me?.id && s.date > today)
   const loading = thisWeek.loading || nextWeek.loading
   const { swaps, reload: reloadSwaps } = useSwaps(household)
+  const avisos = useAvisos(household)
+  const misAvisos = me ? pendingFor(avisos.avisos, avisos.reads, me) : []
   const fotos = useShiftPhotos(household?.id, thisWeek.shifts.flatMap((s) => (s.id ? [s.id] : [])))
   const refreshAll = () => {
     void reloadSwaps()
@@ -56,6 +61,10 @@ export function HoyPage() {
         </div>
         {profile && <Avatar profile={profile} large />}
       </div>
+
+      {misAvisos.map((a) => (
+        <AvisoPendiente key={a.id} aviso={a} author={members.find((m) => m.id === a.authorId)} timeZone={tz} onRead={avisos.reload} />
+      ))}
 
       {me && <SolicitudesCard swaps={swaps} members={members} me={me} onChanged={refreshAll} />}
 

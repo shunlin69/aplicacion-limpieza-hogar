@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { supabase } from '../../lib/supabase'
 import { useApp } from '../../state/AppState'
 import { applyThemePref, loadThemePref, type ThemePref } from '../../ui/theme'
+import { AvisosCard } from '../avisos/AvisosCard'
 import { HogarCard } from './HogarCard'
 import { InvitarCard } from './InvitarCard'
 import { NotificacionesCard } from './NotificacionesCard'
@@ -22,6 +23,7 @@ export function AjustesPage() {
       <h1 className="page-title">Ajustes</h1>
       <PerfilCard />
       <NotificacionesCard />
+      {isAdmin && <AvisosCard />}
       <HogarCard />
       <RotacionCard />
       {isAdmin && <InvitarCard />}

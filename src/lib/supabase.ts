@@ -30,5 +30,6 @@ export interface Member {
   participates: boolean
   reminder_time: string
   rotation_order: number | null
+  joined_at?: string // cuándo se unió al hogar
   profile: Profile
 }
