@@ -1,8 +1,9 @@
 // Calendario semanal de toda la casa: quién limpia qué día, quién descansa,
 // ausencias y turnos que se deben. Todo visible para todos.
 import { useState } from 'react'
-import { addDays, localDateOf, WEEKDAY_NAMES, weekDays, weekStart as weekStartOf, isoWeekday } from '../../core/dates'
-import { useWeek } from '../../hooks/useWeek'
+import { addDays, localDateOf, weekDays, weekStart as weekStartOf, type LocalDate } from '../../core/dates'
+import { useWeek, type WeekShift } from '../../hooks/useWeek'
+import { describeDays, inBlock, shortRange } from '../../core/bloques'
 import { shiftPhase } from '../../core/completion'
 import { useApp } from '../../state/AppState'
 import { Avatar } from '../../ui/Avatar'
@@ -13,6 +14,23 @@ import { useShiftPhotos } from '../../lib/fotos'
 import { BotonFotos } from '../fotos/FotosTurno'
 
 const fmtDay = (d: string) => new Intl.DateTimeFormat('es-CL', { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(`${d}T12:00:00Z`))
+
+/**
+ * Agrupa los días de la semana: un turno de varios días (ej: lunes y martes)
+ * se muestra una sola vez bajo "Lunes y martes", sin repetir el martes.
+ */
+function weekSections(week: LocalDate, shifts: WeekShift[]) {
+  const out: { from: LocalDate; to: LocalDate; shifts: WeekShift[] }[] = []
+  let coveredUntil = ''
+  for (const d of weekDays(week)) {
+    const starting = shifts.filter((s) => s.date === d)
+    if (!starting.length && d <= coveredUntil) continue // es parte del turno de arriba
+    const to = starting.reduce((m, s) => (s.endDate > m ? s.endDate : m), d)
+    if (to > coveredUntil) coveredUntil = to
+    out.push({ from: d, to, shifts: starting })
+  }
+  return out
+}
 
 export function SemanaPage() {
   const { household, members, me } = useApp()
@@ -36,7 +54,7 @@ export function SemanaPage() {
     if (!ph && !cambio) return undefined
     return (
       <>
-        {ph && <BotonFotos photos={ph} title={`${WEEKDAY_NAMES[isoWeekday(s.date)]} ${fmtDay(s.date)} · ${name(s.memberId ?? '')}`} />}
+        {ph && <BotonFotos photos={ph} title={`${describeDays(s.date, s.endDate)} ${shortRange(s.date, s.endDate)} · ${name(s.memberId ?? '')}`} />}
         {cambio && <BotonCambio shift={s} swaps={swaps} today={today} />}
       </>
     )
@@ -72,16 +90,15 @@ export function SemanaPage() {
         <>
           {isProjection && <div className="alert alert-info small">🔮 Proyección: así quedaría según la rotación. Se confirma el domingo anterior a las 18:00.</div>}
 
-          {weekDays(week).map((d) => {
-            const dayShifts = shifts.filter((s) => s.date === d)
-            const isToday = d === today
+          {weekSections(week, shifts).map(({ from, to, shifts: dayShifts }) => {
+            const isToday = inBlock(today, from, to)
             return (
-              <section key={d} className={`day${isToday ? ' day-today' : ''}${dayShifts.length ? '' : ' day-free'}`}>
+              <section key={from} className={`day${isToday ? ' day-today' : ''}${dayShifts.length ? '' : ' day-free'}`}>
                 <div className="day-label">
-                  <b>{WEEKDAY_NAMES[isoWeekday(d)]}</b> <span className="muted small">{fmtDay(d)}</span>
+                  <b>{describeDays(from, to)}</b> <span className="muted small">{shortRange(from, to)}</span>
                   {isToday && <span className="badge badge-me">Hoy</span>}
                 </div>
-                {dayShifts.length ? dayShifts.map((s) => <ShiftCard key={s.templateId + s.date} shift={s} members={members} meId={me?.id} compact checked={(s.id && checks[s.id]) || []} late={s.status === 'pending' && shiftPhase(today, s.date, cutoffOf(s.date)) === 'late'} footer={pie(s)} />) : <span className="small muted">Sin turno</span>}
+                {dayShifts.length ? dayShifts.map((s) => <ShiftCard key={s.templateId + s.date} shift={s} members={members} meId={me?.id} compact showDays={s.endDate !== to} checked={(s.id && checks[s.id]) || []} late={s.status === 'pending' && shiftPhase(today, s.date, cutoffOf(s.date, s.endDate), s.endDate) === 'late'} footer={pie(s)} />) : <span className="small muted">Sin turno</span>}
               </section>
             )
           })}

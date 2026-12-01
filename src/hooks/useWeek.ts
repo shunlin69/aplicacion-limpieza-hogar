@@ -1,6 +1,7 @@
 // Turnos de una semana. Si la semana aún no se reparte en el servidor,
 // se muestra una PROYECCIÓN calculada con el mismo algoritmo.
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { blockEnd } from '../core/bloques'
 import { missedCutoff } from '../core/completion'
 import { addDays, type LocalDate } from '../core/dates'
 import { shiftPoints, shiftWeight, type SpaceEffort } from '../core/effort'
@@ -19,7 +20,8 @@ export interface WeekShift {
   id: string | null // null = proyección
   templateId: string
   templateName: string
-  date: LocalDate
+  date: LocalDate // día en que empieza
+  endDate: LocalDate // último día (igual a date si dura un día)
   memberId: string | null
   originalMemberId: string | null
   reason: AssignmentReason | 'intercambio' | 'manual'
@@ -56,11 +58,11 @@ export function useWeek(household: Household | null, members: Member[], weekStar
   const load = useCallback(async () => {
     if (!household) return
     const [s, d, a] = await Promise.all([
-      supabase.from('shifts').select('id, template_id, date, assigned_member_id, original_member_id, reason, status, points, snapshot, completed_at').eq('household_id', household.id).eq('week_start', weekStart).order('date'),
+      supabase.from('shifts').select('id, template_id, date, end_date, assigned_member_id, original_member_id, reason, status, points, snapshot, completed_at').eq('household_id', household.id).eq('week_start', weekStart).order('date'),
       supabase.from('rotation_debts').select('id, debtor_member_id, creditor_member_id, origin_week, settled_week').eq('household_id', household.id).order('created_at'),
       supabase.from('member_unavailability').select('id, member_id, week_start, reason').eq('household_id', household.id).gte('week_start', addDays(weekStart, -7 * 8)),
     ])
-    const shifts = (s.data ?? []) as { id: string; template_id: string; date: string; assigned_member_id: string | null; original_member_id: string | null; reason: WeekShift['reason']; status: WeekShift['status']; points: number; snapshot: { spaces?: SnapshotSpace[] }; completed_at: string | null }[]
+    const shifts = (s.data ?? []) as { id: string; template_id: string; date: string; end_date: string | null; assigned_member_id: string | null; original_member_id: string | null; reason: WeekShift['reason']; status: WeekShift['status']; points: number; snapshot: { spaces?: SnapshotSpace[] }; completed_at: string | null }[]
     const ids = shifts.map((r) => r.id)
     const c = ids.length ? await supabase.from('shift_checks').select('shift_id, item_id').in('shift_id', ids).eq('checked', true) : { data: [] }
     const map: Record<string, string[]> = {}
@@ -69,7 +71,7 @@ export function useWeek(household: Household | null, members: Member[], weekStar
     setRows(
       shifts.length
         ? shifts.map((r) => ({
-            id: r.id, templateId: r.template_id, templateName: '', date: r.date, memberId: r.assigned_member_id,
+            id: r.id, templateId: r.template_id, templateName: '', date: r.date, endDate: r.end_date ?? r.date, memberId: r.assigned_member_id,
             originalMemberId: r.original_member_id, reason: r.reason, status: r.status, points: r.points, spaces: r.snapshot.spaces ?? [], completedAt: r.completed_at,
           }))
         : null,
@@ -111,7 +113,7 @@ export function useWeek(household: Household | null, members: Member[], weekStar
       const tpl = catalog.templates.find((t) => t.id === a.templateId)!
       const sp = spacesOf(tpl.spaceIds)
       return {
-        id: null, templateId: a.templateId, templateName: tpl.name, date: a.date, memberId: a.memberId, originalMemberId: a.originalMemberId,
+        id: null, templateId: a.templateId, templateName: tpl.name, date: a.date, endDate: blockEnd(a.date, tpl.duration_days), memberId: a.memberId, originalMemberId: a.originalMemberId,
         reason: a.reason, status: 'pending' as const, points: shiftPoints(sp), spaces: sp.map((s) => ({ id: s.id, name: s.name, icon: s.icon, difficulty: s.difficulty, minutes: s.minutes })),
       }
     })
@@ -122,8 +124,12 @@ export function useWeek(household: Household | null, members: Member[], weekStar
     return list.map((s) => ({ ...s, templateName: s.templateName || catalog.templates.find((t) => t.id === s.templateId)?.name || 'Turno' }))
   }, [rows, projection, catalog.templates])
 
-  // Día en que un turno pendiente pasa a "no hecho" (siguiente turno de la casa)
-  const cutoffOf = useCallback((date: LocalDate) => missedCutoff(date, catalog.templates.map(templateRule)), [catalog.templates])
+  // Día en que un turno pendiente pasa a "no hecho": cuando empieza el siguiente
+  // turno de la casa, contado desde el último día de este
+  const cutoffOf = useCallback(
+    (date: LocalDate, endDate: LocalDate = date) => missedCutoff(date, catalog.templates.map(templateRule), endDate),
+    [catalog.templates],
+  )
 
   return { shifts, checks, cutoffOf, isProjection: !rows && !!projection, debts, absences, loading: loading || catalog.loading, reload: load }
 }

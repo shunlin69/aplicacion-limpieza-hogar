@@ -65,6 +65,35 @@ describe('marcar como hecho', () => {
   })
 })
 
+// Turnos en bloques: lunes y martes, miércoles y jueves, viernes.
+// Los bloques EMPIEZAN lunes, miércoles y viernes (eso define el plazo).
+describe('turnos de dos días seguidos', () => {
+  const JUE = '2026-11-19'
+  it('el plazo es el siguiente inicio después del último día', () => {
+    expect(missedCutoff(LUN, casa, MAR)).toBe(MIE)
+    expect(missedCutoff(MIE, casa, JUE)).toBe(VIE)
+    expect(missedCutoff(VIE, casa, VIE)).toBe(LUN2)
+  })
+  it('si el bloque se pisa con el siguiente inicio, el plazo se corre', () => {
+    expect(missedCutoff(LUN, casa, MIE)).toBe(VIE)
+  })
+  it('los dos días valen completo y no hay atraso antes del siguiente bloque', () => {
+    expect(shiftPhase(LUN, LUN, MIE, MAR)).toBe('today')
+    expect(shiftPhase(MAR, LUN, MIE, MAR)).toBe('today')
+    expect(shiftPhase(MIE, LUN, MIE, MAR)).toBe('expired')
+  })
+  it('terminar el segundo día da los puntos completos', () => {
+    expect(completionOutcome(MAR, LUN, MIE, 14, MAR)).toEqual({ ok: true, status: 'done', delta: 14 })
+    expect(completionOutcome(JUE, MIE, VIE, 19, JUE)).toEqual({ ok: true, status: 'done', delta: 19 })
+  })
+  it('el miércoles el bloque del lunes ya quedó no hecho', () => {
+    expect(completionOutcome(MIE, LUN, MIE, 14, MAR).ok).toBe(false)
+  })
+  it('el viernes sigue con su atraso del fin de semana', () => {
+    expect(shiftPhase(SAB, VIE, LUN2, VIE)).toBe('late')
+  })
+})
+
 describe('puntos por estado', () => {
   it('hecho, tarde, no hecho y pendiente', () => {
     expect(pointsForStatus('done', 19)).toBe(19)

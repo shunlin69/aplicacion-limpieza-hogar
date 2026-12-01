@@ -42,11 +42,11 @@ export function SolicitudesCard({ swaps, members, me, onChanged }: Props) {
   const describe = (s: Swap) =>
     s.targetShiftId && s.targetShiftDate ? (
       <>
-        <b>{name(s.requesterId)}</b> ({diaTurno(s.shiftDate)}) ⇄ <b>{name(s.targetId)}</b> ({diaTurno(s.targetShiftDate)})
+        <b>{name(s.requesterId)}</b> ({diaTurno(s.shiftDate, s.shiftEndDate)}) ⇄ <b>{name(s.targetId)}</b> ({diaTurno(s.targetShiftDate, s.targetShiftEndDate)})
       </>
     ) : (
       <>
-        <b>{name(s.targetId)}</b> cubre a <b>{name(s.requesterId)}</b> el {diaTurno(s.shiftDate)} (le queda debiendo uno)
+        <b>{name(s.targetId)}</b> cubre a <b>{name(s.requesterId)}</b> el {diaTurno(s.shiftDate, s.shiftEndDate)} (le queda debiendo uno)
       </>
     )
 
@@ -67,8 +67,8 @@ export function SolicitudesCard({ swaps, members, me, onChanged }: Props) {
               <p>
                 <b>{name(s.requesterId)}</b>{' '}
                 {s.targetShiftDate
-                  ? <>te pide cambiar su turno del <b>{diaTurno(s.shiftDate)}</b> por tu turno del <b>{diaTurno(s.targetShiftDate)}</b>.</>
-                  : <>te pide que lo cubras el <b>{diaTurno(s.shiftDate)}</b>. Te quedaría debiendo un turno.</>}
+                  ? <>te pide cambiar su turno del <b>{diaTurno(s.shiftDate, s.shiftEndDate)}</b> por tu turno del <b>{diaTurno(s.targetShiftDate, s.targetShiftEndDate)}</b>.</>
+                  : <>te pide que lo cubras el <b>{diaTurno(s.shiftDate, s.shiftEndDate)}</b>. Te quedaría debiendo un turno.</>}
               </p>
               {s.note && <p className="small muted">“{s.note}”</p>}
             </div>

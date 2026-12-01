@@ -1,5 +1,6 @@
+import { describeDays, inBlock, shortRange } from '../../core/bloques'
 import { shiftPhase } from '../../core/completion'
-import { addDays, isoWeekday, localDateOf, WEEKDAY_NAMES, weekStart } from '../../core/dates'
+import { addDays, localDateOf, weekStart } from '../../core/dates'
 import { useWeek } from '../../hooks/useWeek'
 import { useApp } from '../../state/AppState'
 import { Avatar } from '../../ui/Avatar'
@@ -26,10 +27,13 @@ export function HoyPage() {
   const raw = fmtLong(today)
   const fecha = raw.charAt(0).toUpperCase() + raw.slice(1)
   const all = [...thisWeek.shifts, ...nextWeek.shifts]
-  const todayShifts = all.filter((s) => s.date === today)
-  // Mis turnos para hoy, más los atrasados que aún están en plazo
+  // Turnos que están corriendo hoy (un turno puede durar varios días seguidos)
+  const todayShifts = all.filter((s) => inBlock(today, s.date, s.endDate))
+  // Mis turnos de hoy (o de estos días), más los atrasados que aún están en plazo
   const mineToday = thisWeek.shifts.filter(
-    (s) => s.memberId === me?.id && (s.date === today || (s.status === 'pending' && shiftPhase(today, s.date, thisWeek.cutoffOf(s.date)) === 'late')),
+    (s) =>
+      s.memberId === me?.id &&
+      (inBlock(today, s.date, s.endDate) || (s.status === 'pending' && shiftPhase(today, s.date, thisWeek.cutoffOf(s.date, s.endDate), s.endDate) === 'late')),
   )
   const myNext = all.find((s) => s.memberId === me?.id && s.date > today)
   const loading = thisWeek.loading || nextWeek.loading
@@ -74,7 +78,7 @@ export function HoyPage() {
                 shift={s}
                 checked={(s.id && thisWeek.checks[s.id]) || []}
                 today={today}
-                cutoff={thisWeek.cutoffOf(s.date)}
+                cutoff={thisWeek.cutoffOf(s.date, s.endDate)}
                 photos={(s.id && fotos.photos[s.id]) || []}
                 onChanged={thisWeek.reload}
                 onPhotosChanged={fotos.reload}
@@ -98,7 +102,15 @@ export function HoyPage() {
               </div>
               <h2 style={{ marginBottom: 0 }}>📅 Tu próximo turno</h2>
               <p>
-                <b>{WEEKDAY_NAMES[isoWeekday(myNext.date)]}</b> {fmtLong(myNext.date).split(', ')[1]}
+                {myNext.endDate > myNext.date ? (
+                  <>
+                    <b>{describeDays(myNext.date, myNext.endDate)}</b> {shortRange(myNext.date, myNext.endDate)}
+                  </>
+                ) : (
+                  <>
+                    <b>{describeDays(myNext.date)}</b> {fmtLong(myNext.date).split(', ')[1]}
+                  </>
+                )}
               </p>
               <div className="chips">
                 {myNext.spaces.map((s) => (
@@ -119,7 +131,7 @@ export function HoyPage() {
             <div className="card stack">
               <h2 style={{ marginBottom: 0 }}>🏠 Hoy limpia</h2>
               {todayShifts.filter((s) => s.memberId !== me?.id).map((s) => (
-                <ShiftCard key={s.templateId} shift={s} members={members} compact checked={(s.id && thisWeek.checks[s.id]) || []} footer={s.id && fotos.photos[s.id] ? <BotonFotos photos={fotos.photos[s.id]} /> : undefined} />
+                <ShiftCard key={s.templateId + s.date} shift={s} members={members} compact showDays checked={(s.id && thisWeek.checks[s.id]) || []} footer={s.id && fotos.photos[s.id] ? <BotonFotos photos={fotos.photos[s.id]} /> : undefined} />
               ))}
             </div>
           )}

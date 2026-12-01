@@ -1,13 +1,14 @@
 // Hoja para pedir un cambio de turno: elegir persona y qué ofrecer
 import { useEffect, useState } from 'react'
-import { isoWeekday, WEEKDAY_NAMES, type LocalDate } from '../../core/dates'
+import { turnoDias } from '../../core/bloques'
+import type { LocalDate } from '../../core/dates'
 import type { WeekShift } from '../../hooks/useWeek'
 import { mensajeError } from '../../lib/errors'
 import { supabase, type Member } from '../../lib/supabase'
 import { Avatar } from '../../ui/Avatar'
 
-const fmtDay = (d: string) => new Intl.DateTimeFormat('es-CL', { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(`${d}T12:00:00Z`))
-export const diaTurno = (d: LocalDate) => `${WEEKDAY_NAMES[isoWeekday(d)].toLowerCase()} ${fmtDay(d)}`
+/** "lunes 7 dic", o "lunes y martes 7 y 8 dic" si el turno dura dos días */
+export const diaTurno = (d: LocalDate, end?: LocalDate | null) => turnoDias(d, end ?? d)
 
 interface Props {
   shift: WeekShift
@@ -20,7 +21,7 @@ interface Props {
 
 export function PedirCambio({ shift, householdId, members, meId, today, onClose }: Props) {
   const [target, setTarget] = useState<string | null>(null)
-  const [theirs, setTheirs] = useState<{ id: string; date: LocalDate }[]>([])
+  const [theirs, setTheirs] = useState<{ id: string; date: LocalDate; end_date: LocalDate }[]>([])
   const [offer, setOffer] = useState<string | 'cubrir' | null>(null)
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
@@ -34,13 +35,13 @@ export function PedirCambio({ shift, householdId, members, meId, today, onClose 
     if (!target) return
     void supabase
       .from('shifts')
-      .select('id, date')
+      .select('id, date, end_date')
       .eq('household_id', householdId)
       .eq('assigned_member_id', target)
       .eq('status', 'pending')
       .gte('date', today)
       .order('date')
-      .then(({ data }) => setTheirs((data ?? []) as { id: string; date: LocalDate }[]))
+      .then(({ data }) => setTheirs((data ?? []) as { id: string; date: LocalDate; end_date: LocalDate }[]))
   }, [target, householdId, today])
 
   const send = async () => {
@@ -77,7 +78,7 @@ export function PedirCambio({ shift, householdId, members, meId, today, onClose 
           <>
             <h2 style={{ margin: 0 }}>🔄 Cambiar mi turno</h2>
             <p className="muted small">
-              Tu turno del <b>{diaTurno(shift.date)}</b>: {shift.spaces.map((s) => s.name).join(', ')}
+              Tu turno del <b>{diaTurno(shift.date, shift.endDate)}</b>: {shift.spaces.map((s) => s.name).join(', ')}
             </p>
 
             <p className="member-name">¿Con quién?</p>
@@ -95,7 +96,7 @@ export function PedirCambio({ shift, householdId, members, meId, today, onClose 
                 <div className="stack" style={{ gap: 8 }}>
                   {theirs.map((t) => (
                     <button key={t.id} className={`option${offer === t.id ? ' on' : ''}`} onClick={() => setOffer(t.id)}>
-                      🔁 Cambiar por su turno del <b>{diaTurno(t.date)}</b>
+                      🔁 Cambiar por su turno del <b>{diaTurno(t.date, t.end_date)}</b>
                     </button>
                   ))}
                   <button className={`option${offer === 'cubrir' ? ' on' : ''}`} onClick={() => setOffer('cubrir')}>
