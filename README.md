@@ -313,8 +313,11 @@ iPhone (PWA)  ──▶  Supabase
 - **Historial** (`activity_log`) de todo: sorteos, repartos, turnos, cambios.
 - **Fotos** en el bucket privado `fotos-turnos` (ruta `hogar/turno/foto.jpg`): solo se ven con
   enlaces firmados de 1 hora y solo las ve el hogar. Se achican en el celular a 1600 px (~100–300 KB)
-  antes de subir. Subir o quitar solo se permite en tu propio turno abierto o hasta 24 h después; quitar lo hace
+  antes de subir; si el celular no logra achicarla, se sube la original (JPG, PNG o WebP de hasta 5 MB).
+  Subir o quitar solo se permite en tu propio turno abierto o hasta 24 h después; quitar lo hace
   la Edge Function `fotos` (la base decide el permiso con la sesión de quien pide).
+- **Errores del celular** en `client_errors`: si una foto falla, la app anota el paso, el tipo y
+  peso del archivo y el navegador. Nadie lo ve en la app (solo se puede anotar); se borra a los 60 días.
 - **Fechas** como días locales `YYYY-MM-DD` con la zona `America/Santiago`; los cambios de
   horario de Chile no corren los días.
 - **Avisos** en `notification_log` con llave única (nunca se repiten) y reserva previa para
@@ -329,6 +332,11 @@ iPhone (PWA)  ──▶  Supabase
 abierta desde ese ícono. Revisa Ajustes del iPhone → Notificaciones → Casa Limpia. Luego en la
 app: Ajustes → Notificaciones → Activar y envía una prueba. Si en Integrantes sale 🔕, actívalas
 de nuevo (Apple a veces vence la suscripción).
+
+**No puedo subir una foto.** Lee el mensaje en rojo bajo las fotos. Si dice que es **HEIC**, sácala
+directo con la cámara desde **Agregar**, o cambia la cámara del celular a formato JPG. Si la foto está
+solo en la nube (Google Fotos), descárgala primero. Cada falla queda anotada para el admin del proyecto:
+en Supabase, **SQL Editor** → `select * from client_errors order by created_at desc limit 20;`
 
 **La app no muestra lo último.** Ciérrala por completo y vuelve a abrirla: se actualiza sola.
 
