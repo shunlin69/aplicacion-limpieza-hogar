@@ -17,11 +17,12 @@ export function AvisoPendiente({ aviso, author, timeZone, onRead }: Props) {
   const [error, setError] = useState('')
   const marked = useRef(false)
 
-  // Registra que lo vio (una sola vez)
+  // Registra que lo vio (una sola vez). Ojo: la consulta de Supabase solo se
+  // envía al esperarla (then/await); sin eso nunca sale.
   useEffect(() => {
     if (marked.current) return
     marked.current = true
-    void supabase.rpc('mark_announcement', { p_id: aviso.id, p_confirm: false })
+    void supabase.rpc('mark_announcement', { p_id: aviso.id, p_confirm: false }).then(() => undefined)
   }, [aviso.id])
 
   const ok = async () => {
