@@ -1,6 +1,7 @@
 // Fotos de respaldo de los turnos: se achican en el celular antes de subir
 // (así suben rápido y no llenan el almacenamiento) y se guardan en un
 // bucket privado. Para verlas se piden enlaces firmados que duran 1 hora.
+// Si una foto falla, se anota el motivo en client_errors para poder revisarlo.
 import { useCallback, useEffect, useState } from 'react'
 import { supabase } from './supabase'
 
@@ -23,45 +24,170 @@ export function fitSize(w: number, h: number, max = MAX_LADO): { w: number; h: n
   return { w: Math.max(1, Math.round(w * scale)), h: Math.max(1, Math.round(h * scale)) }
 }
 
-/** Ruta del archivo en el bucket: <hogar>/<turno>/<id>.jpg */
-export const photoPath = (householdId: string, shiftId: string, id: string) => `${householdId}/${shiftId}/${id}.jpg`
+// Lo que el almacenamiento acepta (igual que el bucket en la base de datos)
+const TIPOS_ACEPTADOS = new Map([
+  ['image/jpeg', 'jpg'],
+  ['image/png', 'png'],
+  ['image/webp', 'webp'],
+])
+export const MAX_BYTES = 5 * 1024 * 1024
 
-/** Achica y pasa a JPEG. Usa <img> porque Safari así entiende HEIC y respeta la rotación. */
-export async function compressImage(file: File): Promise<Blob> {
-  const url = URL.createObjectURL(file)
-  try {
+/** Extensión del archivo según su tipo (las fotos achicadas siempre son JPEG) */
+export const extensionFor = (type: string) => TIPOS_ACEPTADOS.get(type) ?? 'jpg'
+
+/** ¿Se puede subir la foto tal cual, sin achicarla? */
+export const canUploadOriginal = (type: string, size: number) => TIPOS_ACEPTADOS.has(type) && size > 0 && size <= MAX_BYTES
+
+/** Fotos HEIC/HEIF (formato de iPhone y de algunos Android): solo Safari las sabe abrir */
+export const isHeic = (type: string, name: string) => /hei[cf]/i.test(type) || /\.hei[cf]$/i.test(name)
+
+/** Ruta del archivo en el bucket: <hogar>/<turno>/<id>.<ext> */
+export const photoPath = (householdId: string, shiftId: string, id: string, ext = 'jpg') => `${householdId}/${shiftId}/${id}.${ext}`
+
+/** Error al preparar o subir una foto, con lo que pasó por dentro para el registro de errores */
+export class PhotoError extends Error {
+  readonly step: 'preparar' | 'subir' | 'registrar'
+  readonly attempts: string[]
+  constructor(message: string, step: PhotoError['step'], attempts: string[] = []) {
+    super(message)
+    this.name = 'PhotoError'
+    this.step = step
+    this.attempts = attempts
+  }
+}
+
+const errText = (e: unknown) => (e instanceof Error ? `${e.name}: ${e.message}` : String(e))
+
+/**
+ * Carga la imagen esperando "load". No usa img.decode(): en celulares Android
+ * con poca memoria decode() falla con fotos grandes aunque la foto esté bien.
+ */
+function loadImage(url: string): Promise<HTMLImageElement> {
+  return new Promise((ok, ko) => {
     const img = new Image()
+    img.onload = () => (img.naturalWidth > 0 ? ok(img) : ko(new Error('imagen sin tamaño')))
+    img.onerror = () => ko(new Error('el navegador no pudo abrir la imagen'))
     img.src = url
-    await img.decode()
-    const { w, h } = fitSize(img.naturalWidth, img.naturalHeight)
-    const canvas = document.createElement('canvas')
-    canvas.width = w
-    canvas.height = h
+  })
+}
+
+/** Dibuja la imagen achicada y la pasa a JPEG; falla si el dibujo quedó vacío */
+async function drawToJpeg(source: CanvasImageSource, w: number, h: number): Promise<Blob> {
+  const canvas = document.createElement('canvas')
+  canvas.width = w
+  canvas.height = h
+  try {
     const ctx = canvas.getContext('2d')
-    if (!ctx) throw new Error('No se pudo preparar la foto')
-    ctx.drawImage(img, 0, 0, w, h)
+    if (!ctx) throw new Error('sin lienzo 2d')
+    ctx.drawImage(source, 0, 0, w, h)
+    // Si el celular se quedó sin memoria, el dibujo sale transparente sin avisar
+    const pts = [0.25, 0.5, 0.75].flatMap((x) => [0.25, 0.5, 0.75].map((y) => ctx.getImageData(Math.floor(w * x), Math.floor(h * y), 1, 1).data[3]))
+    if (pts.every((a) => a === 0)) throw new Error('el dibujo quedó vacío')
     const blob = await new Promise<Blob | null>((ok) => canvas.toBlob(ok, 'image/jpeg', CALIDAD))
-    if (!blob) throw new Error('No se pudo preparar la foto')
+    if (!blob || !blob.size) throw new Error('no salió el JPEG')
     return blob
-  } catch (e) {
-    if (e instanceof Error && e.message.startsWith('No se pudo')) throw e
-    throw new Error('Esa imagen no se pudo abrir. Prueba con otra foto')
+  } finally {
+    // Libera la memoria del lienzo al tiro (importa en celulares)
+    canvas.width = 0
+    canvas.height = 0
+  }
+}
+
+/**
+ * Achica la foto y la pasa a JPEG. Prueba varios caminos porque cada celular es distinto:
+ *  1. <img> + lienzo: Safari así entiende HEIC y respeta la rotación.
+ *  2. createImageBitmap: Chrome la abre ya achicada, con mucha menos memoria.
+ *  3. La foto original tal cual, si ya es JPG/PNG/WebP de hasta 5 MB.
+ */
+export async function compressImage(file: File): Promise<Blob> {
+  const attempts: string[] = []
+  const url = URL.createObjectURL(file)
+  let size: { w: number; h: number } | null = null
+  try {
+    try {
+      const img = await loadImage(url)
+      size = fitSize(img.naturalWidth, img.naturalHeight)
+      return await drawToJpeg(img, size.w, size.h)
+    } catch (e) {
+      attempts.push(`img: ${errText(e)}`)
+    }
+
+    if (typeof createImageBitmap === 'function') {
+      try {
+        const bmp = size
+          ? await createImageBitmap(file, { resizeWidth: size.w, resizeHeight: size.h, resizeQuality: 'high' })
+          : await createImageBitmap(file)
+        try {
+          const s = size ?? fitSize(bmp.width, bmp.height)
+          return await drawToJpeg(bmp, s.w, s.h)
+        } finally {
+          bmp.close()
+        }
+      } catch (e) {
+        attempts.push(`bitmap: ${errText(e)}`)
+      }
+    }
+
+    if (canUploadOriginal(file.type, file.size)) return file
+    attempts.push(`original: ${file.type || 'sin tipo'}, ${file.size} bytes`)
+
+    if (isHeic(file.type, file.name)) {
+      throw new PhotoError(
+        'Esta foto está en formato HEIC y este celular no la puede abrir. Sácala directo con la cámara desde el botón Agregar, o cambia la cámara a formato JPG.',
+        'preparar',
+        attempts,
+      )
+    }
+    if (!file.size) throw new PhotoError('La foto llegó vacía. Si está en la nube (Google Fotos), descárgala primero o sácala de nuevo.', 'preparar', attempts)
+    throw new PhotoError('Esa foto no se pudo preparar en este celular. Prueba sacándola de nuevo con la cámara.', 'preparar', attempts)
   } finally {
     URL.revokeObjectURL(url)
   }
 }
 
+/**
+ * Anota en la base de datos por qué falló una foto (tipo y peso del archivo,
+ * navegador y paso). Nadie lo ve en la app; sirve para encontrar la causa.
+ */
+async function reportPhotoError(householdId: string, shiftId: string, file: File, e: unknown): Promise<void> {
+  const ext = file.name.includes('.') ? file.name.split('.').pop()?.slice(0, 8) : ''
+  const detail = {
+    shift_id: shiftId,
+    step: e instanceof PhotoError ? e.step : 'otro',
+    error: errText(e).slice(0, 300),
+    attempts: e instanceof PhotoError ? e.attempts.map((a) => a.slice(0, 200)) : [],
+    file_type: file.type || null,
+    file_ext: ext || null,
+    file_bytes: file.size,
+    user_agent: navigator.userAgent.slice(0, 300),
+    online: navigator.onLine,
+  }
+  await supabase
+    .from('client_errors')
+    .insert({ household_id: householdId, context: 'foto_turno', detail })
+    .then(
+      () => undefined,
+      () => undefined,
+    )
+}
+
 /** Sube una foto a un turno y la registra */
 export async function uploadShiftPhoto(householdId: string, shiftId: string, file: File): Promise<void> {
-  const blob = await compressImage(file)
-  const path = photoPath(householdId, shiftId, crypto.randomUUID())
-  const up = await supabase.storage.from(BUCKET).upload(path, blob, { contentType: 'image/jpeg', upsert: false })
-  if (up.error) throw up.error
-  const { error } = await supabase.rpc('add_shift_photo', { p_shift: shiftId, p_path: path })
-  if (error) {
-    // Si no se pudo registrar, no deja el archivo suelto
-    await supabase.functions.invoke('fotos', { body: { action: 'discard', path } }).catch(() => undefined)
-    throw error
+  try {
+    const blob = await compressImage(file)
+    const type = TIPOS_ACEPTADOS.has(blob.type) ? blob.type : 'image/jpeg'
+    const path = photoPath(householdId, shiftId, crypto.randomUUID(), extensionFor(type))
+    const up = await supabase.storage.from(BUCKET).upload(path, blob, { contentType: type, upsert: false })
+    if (up.error) throw new PhotoError(up.error.message, 'subir')
+    const { error } = await supabase.rpc('add_shift_photo', { p_shift: shiftId, p_path: path })
+    if (error) {
+      // Si no se pudo registrar, no deja el archivo suelto
+      await supabase.functions.invoke('fotos', { body: { action: 'discard', path } }).catch(() => undefined)
+      throw new PhotoError(error.message, 'registrar')
+    }
+  } catch (e) {
+    await reportPhotoError(householdId, shiftId, file, e)
+    throw e
   }
 }
 
